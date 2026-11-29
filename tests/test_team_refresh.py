@@ -106,6 +106,58 @@ class CharFactoryTest(unittest.TestCase):
         self.assertIs(type(out[2]), NewTeamMornye)
         self.assertFalse(hasattr(out[2], '_stale_macro_flag'))
 
+    def test_apply_team_char_classes_preserves_state_on_same_team_hot_reload(self):
+        from src.char.CustomCharLoader import get_team_key, normalize_team
+
+        task = mock.MagicMock()
+        builtin_hsin_cls = CharFactory.char_dict['char_hsin']['cls']
+        builtin_lily_cls = CharFactory.char_dict['char_lily']['cls']
+        builtin_mornye_cls = CharFactory.char_dict['char_moning_new']['cls']
+        team = normalize_team([builtin_hsin_cls, builtin_lily_cls, builtin_mornye_cls])
+        same_mod = f'coco_ww_team_{get_team_key(team)}_Mornye_100'
+
+        OldCustomMornye = type('Mornye', (BaseChar,), {'__module__': same_mod})
+        NewCustomMornye = type('Mornye', (BaseChar,), {'__module__': f'coco_ww_team_{get_team_key(team)}_Mornye_200'})
+
+        old_c2 = OldCustomMornye(task, 2, char_name='char_moning_new', confidence=0.95)
+        old_c2.is_current_char = True
+        old_c2._hot_reload_state = 'kept'
+        c0 = builtin_hsin_cls(task, 0, char_name='char_hsin', confidence=0.96)
+        c1 = builtin_lily_cls(task, 1, char_name='char_lily', confidence=0.96)
+
+        with mock.patch.object(
+            CharFactory,
+            'load_team_char_class',
+            side_effect=lambda bcls, _t: NewCustomMornye if bcls is builtin_mornye_cls else bcls,
+        ):
+            out = CharFactory.apply_team_char_classes(task, [c0, c1, old_c2])
+
+        self.assertIs(type(out[2]), NewCustomMornye)
+        self.assertTrue(out[2].is_current_char)
+        self.assertEqual(out[2]._hot_reload_state, 'kept')
+
+    def test_apply_team_char_classes_preserves_state_when_reverting_to_builtin(self):
+        from src.char.CustomCharLoader import get_team_key, normalize_team
+
+        task = mock.MagicMock()
+        builtin_hsin_cls = CharFactory.char_dict['char_hsin']['cls']
+        builtin_lily_cls = CharFactory.char_dict['char_lily']['cls']
+        builtin_mornye_cls = CharFactory.char_dict['char_moning_new']['cls']
+        team = normalize_team([builtin_hsin_cls, builtin_lily_cls, builtin_mornye_cls])
+        same_mod = f'coco_ww_team_{get_team_key(team)}_Mornye_100'
+
+        OldCustomMornye = type('Mornye', (BaseChar,), {'__module__': same_mod})
+        old_c2 = OldCustomMornye(task, 2, char_name='char_moning_new', confidence=0.95)
+        old_c2.is_current_char = True
+        c0 = builtin_hsin_cls(task, 0, char_name='char_hsin', confidence=0.96)
+        c1 = builtin_lily_cls(task, 1, char_name='char_lily', confidence=0.96)
+
+        with mock.patch.object(CharFactory, 'load_team_char_class', side_effect=lambda bcls, _t: bcls):
+            out = CharFactory.apply_team_char_classes(task, [c0, c1, old_c2])
+
+        self.assertIs(type(out[2]), builtin_mornye_cls)
+        self.assertTrue(out[2].is_current_char)
+
 
 class _TestAutoCombatTask(AutoCombatTask):
     executor = None
@@ -305,6 +357,22 @@ class TeamChangeDetectionTest(unittest.TestCase):
         self.assertTrue(ran)
         self.assertEqual(task.out_of_combat_reason, 'team changed')
         self.assertEqual(task.chars, [None, None, None])
+
+    def test_current_char_none_resets_auto_combat_instead_of_spinning(self):
+        task = self._make_auto_task()
+        task.detect_team_changed = lambda force=False: False
+        task.get_current_char = lambda *a, **kw: None
+        task._f_consumed = 50.0
+        task._f_pressed_at = 200.0
+
+        with mock.patch('src.task.AutoCombatTask.timer_precision.report_async'):
+            ran = task.run_auto_combat()
+
+        self.assertTrue(ran)
+        self.assertFalse(task._in_combat)
+        self.assertEqual(task.out_of_combat_reason, 'current char none')
+        self.assertEqual(task.chars, [None, None, None])
+        self.assertLess(task._f_consumed, 200.0)
 
 
 if __name__ == '__main__':

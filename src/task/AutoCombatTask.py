@@ -252,7 +252,10 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
                     switched_to_healer = True
                 current_char = self.get_current_char()
                 if current_char is None:
-                    break
+                    logger.warning('auto_combat_task current_char is None, resetting combat state')
+                    BaseCombatTask.combat_end(self)
+                    self.reset_auto_combat('current char none')
+                    return ret
                 current_char.perform()
             except TeamChangedException as e:
                 logger.info(f'auto_combat_task_team_changed {int(time.time() - combat_start)} {e}')

@@ -58,7 +58,7 @@ from src.char.Youhu import Youhu
 from src.char.Yuanwu import Yuanwu
 from src.char.Zani import Zani
 from src.char.Zhezhi import Zhezhi
-from src.char.CustomCharLoader import load_team_char_class, normalize_team
+from src.char.CustomCharLoader import get_team_key, load_team_char_class, normalize_team
 
 _char_dict_raw = {
     Labels.char_aalto: {'cls': Aalto, 'char_type': CharType.SUB_DPS,
@@ -241,6 +241,7 @@ def apply_team_char_classes(task, chars):
         team = normalize_team(builtin_classes)
     except ValueError:
         return chars
+    same_team_prefix = f'coco_ww_team_{get_team_key(team)}_'
     for index, (char, builtin_cls) in enumerate(zip(chars, builtin_classes)):
         desired_cls = load_team_char_class(builtin_cls, team)
         if type(char) is desired_cls:
@@ -254,7 +255,7 @@ def apply_team_char_classes(task, chars):
             char_type=char.char_type,
             buff_time=char.buff_time,
         )
-        if type(char) is builtin_cls:
+        if type(char) is builtin_cls or type(char).__module__.startswith(same_team_prefix):
             replacement.__dict__.update(char.__dict__)
         chars[index] = replacement
     return chars
