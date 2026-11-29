@@ -2062,7 +2062,6 @@ class AxisRecorderTab(QWidget):
             _add_item(self.run_box, f"{when}  {kind}{' / '.join(summary.team)}  {summary.duration:.1f}s  "
                                     f"{summary.reason}{state}", summary.path)
         self.run_box.blockSignals(False)
-        self._fill_compare_box()
         target = current
         if self.follow.isChecked() and summaries and (newest_changed or current is None):
             target = summaries[0].path
@@ -2072,6 +2071,9 @@ class AxisRecorderTab(QWidget):
             stale = self.run is not None and self.run.end is None and summaries[index].finished
             if force or target != current or stale:
                 self.load(summaries[index].path)
+            else:
+                # 当前局没换, 但列表变了(多了一局): 基准局候选也跟着更新
+                self._fill_compare_box()
         else:
             self.load(None)
 
@@ -2089,6 +2091,8 @@ class AxisRecorderTab(QWidget):
             except Exception:
                 self.media = None
         self._fill_lap_box()
+        # 换了当前局就重填基准局: 候选里去掉当前局, 默认选同队的上一局, 不会拿这局跟自己比
+        self._fill_compare_box()
         self.lap_info = LapInfo(self.run, self.lap_box.currentData()) if self.run is not None else LapInfo()
         self._diag = analyze_run(self.run) if self.run is not None else None
         self.moments = build_moments(self.run) if self.run is not None else []

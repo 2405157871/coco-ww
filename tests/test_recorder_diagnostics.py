@@ -149,6 +149,48 @@ class RecorderTabCompareIntegrationTest(unittest.TestCase):
                 tab.dispose()
                 tab.close()
 
+    def test_compare_base_never_current_run(self):
+        """基准局(A)候选里不能有当前局: 刚打开、切换记录、新来一局都一样。"""
+        from PySide6.QtWidgets import QApplication
+        from src.recorder.RecorderTab import AxisRecorderTab
+
+        QApplication.instance() or QApplication([])
+
+        def candidates(tab):
+            return [tab.compare_box.itemData(i) for i in range(tab.compare_box.count())]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p1 = Path(tmp, '20261129_100000_Augusta__Iuno__ShoreKeeper.jsonl')
+            p2 = Path(tmp, '20261129_101500_Augusta__Iuno__ShoreKeeper.jsonl')
+            self._write_run(p1, '1.0.0', 25.0, 0.80)
+            self._write_run(p2, '1.0.1', 18.0, 0.15)
+
+            tab = AxisRecorderTab(out_dir=tmp)
+            try:
+                # 刚打开: 当前是最新一局, 基准默认是同队的上一局
+                self.assertEqual(tab.run.path, str(p2))
+                self.assertEqual(candidates(tab), [str(p1)])
+                self.assertEqual(tab.compare_box.currentData(), str(p1))
+                tab._show_page(2)
+                self.assertIn('v1.0.0', tab._compare_text.splitlines()[0])
+                self.assertIn('v1.0.1', tab._compare_text.splitlines()[1])
+
+                # 在记录下拉框切到上一局: 候选换成另一局
+                tab.run_box.setCurrentIndex(1)
+                self.assertEqual(tab.run.path, str(p1))
+                self.assertEqual(candidates(tab), [str(p2)])
+
+                # 新来一局但没跟随(当前局不变): 候选里多出新的一局, 仍然没有当前局
+                tab.follow.setChecked(False)
+                p3 = Path(tmp, '20261129_103000_Augusta__Iuno__ShoreKeeper.jsonl')
+                self._write_run(p3, '1.0.2', 20.0, 0.20)
+                tab.refresh()
+                self.assertEqual(tab.run.path, str(p1))
+                self.assertCountEqual(candidates(tab), [str(p2), str(p3)])
+            finally:
+                tab.dispose()
+                tab.close()
+
 
 if __name__ == '__main__':
     unittest.main()
