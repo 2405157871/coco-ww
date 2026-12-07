@@ -26,3 +26,8 @@ configs/custom_teams/*.backup/
 # 本机的队伍存档和手动备份 (TeamVariants 存档、改轴前的备份), 不进版本库
 /configs/custom_team_variants/
 /team_backup/
+
+# 伪装框架生成的本机文件: seed 每台机器不同, 不进版本库, 也不随在线更新覆盖
+/stealth.json
+/stealth_launch.cmd
+/stealth_shadow.txt
